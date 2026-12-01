@@ -6,7 +6,7 @@
 #  - сервисный аккаунт github-actions (для CI: argocd app sync)
 #  - server за ingress-nginx с TLS (cert-manager)
 #
-# ЗАПОЛНИ: argocd.ВАШ_ДОМЕН.
+# ЗАПОЛНИ: argocd.hw3.novik.tech.
 # ⚠️  Версия чарта и точные ключи ingress валидируются на живом прогоне (см. 00-design.md).
 
 applicationSet:
@@ -23,7 +23,8 @@ configs:
   rbac:
     # Минимальные права: только управление приложениями.
     policy.csv: |
-      p, github-actions, applications, *, *, allow
+      p, github-actions, applications, get, default/myapp, allow
+      p, github-actions, applications, sync, default/myapp, allow
   params:
     # server.insecure — ArgoCD server слушает HTTP (TLS терминирует ingress-nginx).
     server.insecure: true
@@ -88,14 +89,14 @@ repoServer:
 
   initContainers:
     - name: download-tools
-      image: alpine:latest
+      image: alpine:3.22.1
       imagePullPolicy: IfNotPresent
       command: [sh, -ec]
       env:
         - name: HELM_SECRETS_VERSION
           value: "4.7.6"
         - name: KUBECTL_VERSION
-          value: "1.31.4"
+          value: "1.35.10"
         - name: VALS_VERSION
           value: "0.44.4"
         - name: SOPS_VERSION
@@ -142,16 +143,8 @@ server:
   ingress:
     enabled: true
     ingressClassName: nginx
-    hostname: argocd.ВАШ_ДОМЕН
+    hostname: argocd.hw3.novik.tech
     annotations:
       cert-manager.io/cluster-issuer: letsencrypt-prod
       nginx.ingress.kubernetes.io/backend-protocol: HTTP
     tls: true
-  config:
-    # Без кастомной health-проверки ArgoCD помечает Ingress как Degraded.
-    resource.customizations: |
-      networking.k8s.io/Ingress:
-        health.lua: |
-          hs = {}
-          hs.status = "Healthy"
-          return hs

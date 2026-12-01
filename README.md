@@ -1,77 +1,71 @@
-# devops-gitops (стартер)
+# devops-gitops
 
-GitOps-репозиторий для ДЗ-7. Создан из template `devops-gitops-starter`. Содержит
-Helm-чарты приложения и конфигурацию ArgoCD. **Это отдельный ПУБЛИЧНЫЙ репозиторий** —
-отдельно от репозитория с кодом приложения (`devops-hometask-01`).
+GitOps-конфигурация приложения https://hw3.novik.tech для ДЗ 7.
+Код и CI: https://github.com/EugeneMNS/devops-hometask-01/tree/week7.
+Argo CD: https://argocd.hw3.novik.tech.
 
-> Репо публичный, потому что секреты в нём **зашифрованы SOPS** — шифротекст безопасно
-> лежит в открытом git. За счёт этого ArgoCD читает репо по HTTPS без ключей, а
-> проверяющий может убедиться, что секреты действительно зашифрованы. **Единственное
-> железное правило: приватный `age-key.txt` НИКОГДА не коммить** (он в `.gitignore`,
-> а CI с gitleaks дополнительно ловит его, если он случайно попадёт в коммит).
+## Управление ресурсами
 
-## Структура
+- `helm/postgres`: отдельный Helm-релиз `postgres` в namespace `default`.
+  StatefulSet сохраняет имя `postgres`, volumeClaimTemplate — `data`;
+  используется существующий PVC `data-postgres-0` из week6.
+- `helm/myapp`: backend, frontend, ConfigMaps, Secret, Services и Ingress,
+  которыми управляет Argo CD Application `myapp` (`main`, prune + selfHeal).
+- `argocd-values.yaml`: Argo CD chart 10.2.2 / app v3.4.6,
+  helm-secrets 4.7.6, SOPS и age-ключ через Kubernetes Secret.
+- `.sops.yaml`: публичный age recipient; оба `helm/*/secrets.yaml` зашифрованы.
+- `.github/workflows/gitleaks.yml`: проверка истории на утечки секретов.
 
+Backend работает с UID/GID 1000, read-only корнем, writable `/tmp` и
+`allowPrivilegeEscalation: false`. В обоих Deployment по одной реплике.
+ServiceMonitor и HPA выключены. Postgres не входит в Argo CD Application.
+
+## Локальная проверка
+
+```bash
+export SOPS_AGE_KEY_FILE="$HOME/.config/sops/age/keys.txt"
+export HELM_SECRETS_DECRYPT_SECRETS_IN_TMP_DIR=true
+helm secrets lint helm/postgres -f helm/postgres/values.yaml -f helm/postgres/secrets.yaml
+helm secrets lint helm/myapp -f helm/myapp/values.yaml -f helm/myapp/values-production.yaml -f helm/myapp/secrets.yaml
+gitleaks git . --redact --config .gitleaks.toml
 ```
-helm/
-├── postgres/          # StatefulSet БД — ставится ВРУЧНУЮ (helm install), вне ArgoCD
-└── myapp/             # backend + frontend + ingress — под управлением ArgoCD
-argocd-values.yaml     # values для установки ArgoCD (helm-secrets + сервисный аккаунт + ingress)
-application.yaml       # ArgoCD Application для myapp
-.sops.yaml             # правило шифрования секретов (твой age-публичный ключ)
-.gitleaks.toml         # конфиг gitleaks
-.github/workflows/gitleaks.yml  # CI: скан истории на утечку секретов/ключа
+
+Приватный ключ хранится вне репозитория, с правами 0600. Не публикуйте его и
+не сохраняйте расшифрованные values в git. Секреты в двух чартах используют
+существующие одинаковые логин и пароль БД, чтобы сохранить доступ к PVC week6.
+
+## Установка
+
+Нужны работающий k3s, ingress-nginx, cert-manager, ClusterIssuer
+`letsencrypt-prod`, Secret `default/dockerhub-cred` и DNS на VPS.
+При миграции сначала сделайте дамп БД и резервную копию raw-ресурсов;
+затем удалите заменяемые raw-объекты, сохранив PVC и dockerhub-cred.
+
+```bash
+helm install postgres ./helm/postgres -n default \
+  -f helm/postgres/values.yaml -f secrets://helm/postgres/secrets.yaml
+kubectl create namespace argocd
+kubectl -n argocd create secret generic helm-secrets-private-keys \
+  --from-file=key.txt="$SOPS_AGE_KEY_FILE"
+helm repo add argo https://argoproj.github.io/argo-helm
+helm repo update argo
+helm install argocd argo/argo-cd -n argocd --version 10.2.2 -f argocd-values.yaml
+kubectl apply -f application.yaml
 ```
 
-## Что заполнить (плейсхолдеры)
+CI из code-репозитория собирает оба SHA-образа, создаёт PR только с новыми
+тегами в `helm/myapp/values-production.yaml`, ждёт проверки, сливает PR,
+запускает `argocd app sync` и проверяет приложение. Argo CD аккаунт
+`github-actions` имеет только `get` и `sync` для `default/myapp`.
+Его токен и GitHub PAT хранятся в Actions secrets code-репозитория.
 
-| Где | Плейсхолдер | На что заменить |
-|---|---|---|
-| `helm/myapp/values.yaml` | `ВАШ_ЛОГИН` | твой логин Docker Hub |
-| `helm/myapp/values.yaml` | `ВАШ_ДОМЕН` | твой домен (как в hw3/hw6) |
-| `argocd-values.yaml` | `argocd.ВАШ_ДОМЕН` | сабдомен под ArgoCD UI |
-| `application.yaml` | `https://github.com/ВАШ_ЛОГИН/devops-gitops.git` | HTTPS-адрес ЭТОГО репо |
-| `.sops.yaml` | `age1ПЛЕЙСХОЛДЕР...` | твой публичный age-ключ |
+После миграции:
 
-## Порядок (кратко — подробности в методичке 07/02)
-
-1. **Секреты.** `age-keygen -o age-key.txt` → вставь публичный ключ в `.sops.yaml`.
-   Скопируй `secrets.example.yaml` → `secrets.yaml` в обоих чартах, подставь значения,
-   зашифруй: `sops -e -i helm/postgres/secrets.yaml && sops -e -i helm/myapp/secrets.yaml`.
-   Закоммить зашифрованные `secrets.yaml` (приватный ключ — НЕ коммить).
-
-   > ⚠️ Креды БД (`DB_USER`/`DB_PASSWORD`) в `helm/postgres/secrets.yaml` и
-   > `helm/myapp/secrets.yaml` **должны совпадать** — postgres ими инициализируется,
-   > backend ими же подключается.
-
-2. **Postgres (вручную, один раз):**
-   ```bash
-   helm install postgres ./helm/postgres \
-     -f helm/postgres/values.yaml \
-     -f secrets://helm/postgres/secrets.yaml
-   ```
-
-3. **dockerhub-cred** (доступ к приватным образам) — создаётся `kubectl` в namespace default.
-
-4. **ArgoCD:** приватный ключ в кластер + установка:
-   ```bash
-   kubectl create namespace argocd
-   kubectl create secret generic helm-secrets-private-keys \
-     -n argocd --from-file=key.txt=age-key.txt
-   helm repo add argo https://argoproj.github.io/argo-helm && helm repo update
-   helm install argocd argo/argo-cd -n argocd --version 10.2.2 -f argocd-values.yaml
-   ```
-
-5. **Создать Application** (репо публичный → deploy key НЕ нужен, ArgoCD читает по HTTPS):
-   ```bash
-   kubectl apply -f application.yaml
-   argocd app get myapp     # → Synced / Healthy
-   ```
-
-6. **CI** (в репо `devops-hometask-01`) бампает теги образов в `values-production.yaml`
-   этого репо через PR и дёргает `argocd app sync`.
-
-## Что НЕ коммитить
-`age-key.txt` (приватный ключ), `charts/`, `*.tgz`. Всё в `.gitignore`.
-`secrets.yaml` коммитим — но **только зашифрованными** (значения `ENC[AES256_GCM,...]`).
-gitleaks в CI страхует: если ключ или плейнтекст-секрет попадёт в коммит — джоба упадёт.
+```bash
+helm list -A
+kubectl get sts postgres
+kubectl get pvc data-postgres-0
+kubectl -n argocd get application myapp
+kubectl -n argocd get certificate argocd-server-tls
+curl -fsS https://hw3.novik.tech/api/health
+```

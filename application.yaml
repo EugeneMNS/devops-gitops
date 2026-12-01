@@ -17,14 +17,14 @@ spec:
     name: in-cluster           # тот же кластер, где стоит ArgoCD
     namespace: default         # namespace приложения
   source:
-    repoURL: "https://github.com/ВАШ_ЛОГИН/devops-gitops.git"
-    targetRevision: HEAD
+    repoURL: "https://github.com/EugeneMNS/devops-gitops.git"
+    targetRevision: main
     path: "helm/myapp"
     helm:
       valueFiles:
         - values.yaml
         - values-production.yaml
-        - secrets.yaml          # зашифрован SOPS; helm-secrets в repoServer расшифрует
+        - secrets://secrets.yaml          # зашифрован SOPS; helm-secrets в repoServer расшифрует
   project: default
   syncPolicy:
     automated:

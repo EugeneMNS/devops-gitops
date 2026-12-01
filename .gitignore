@@ -7,3 +7,9 @@ charts/
 
 # Расшифрованные секреты (если вдруг сохранишь под таким именем).
 secrets.dec.yaml
+
+# Local tooling and all helm-secrets plaintext outputs.
+.idea/
+*.dec
+*.dec.yaml
+*.kubeconfig

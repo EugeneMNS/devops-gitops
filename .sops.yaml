@@ -1,8 +1,4 @@
-# SOPS читает этот файл автоматически. Все secrets*.yaml внутри helm/ шифруются
-# твоим age-публичным ключом.
-#
-# ЗАПОЛНИ: замени плейсхолдер на СВОЙ публичный ключ из вывода age-keygen
-# (строка вида age1...). Приватный ключ (age-key.txt) НИКОГДА не коммить.
+# Only encrypted Helm values are committed; the age identity stays outside git.
 creation_rules:
-  - path_regex: helm/.*/secrets.*\.yaml$
-    age: age1ПЛЕЙСХОЛДЕР_ЗАМЕНИ_НА_СВОЙ_ПУБЛИЧНЫЙ_КЛЮЧ
+  - path_regex: ^helm/(postgres|myapp)/secrets\.yaml$
+    age: age10d85wzmy3svqy9ydnsrf9xxd8ww8ar85v33u5wl2q4zvcstwndssqurfx0
