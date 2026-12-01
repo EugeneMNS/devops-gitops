@@ -6,7 +6,7 @@
 # /health отдаёт APP_VERSION = backend.image.tag — агент сверяет его с sha коммита week7.
 backend:
   image:
-    tag: "sha-7d87b0bd25d814ed2915316345dc99697d937555"
+    tag: "sha-bfd4e6603a7068a31b020d25b154ac63d8dcde20"
 frontend:
   image:
-    tag: "sha-7d87b0bd25d814ed2915316345dc99697d937555"
+    tag: "sha-bfd4e6603a7068a31b020d25b154ac63d8dcde20"
