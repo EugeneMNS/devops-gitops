@@ -56,7 +56,8 @@ kubectl apply -f application.yaml
 CI из code-репозитория собирает оба SHA-образа, создаёт PR только с новыми
 тегами в `helm/myapp/values-production.yaml`, ждёт проверки, сливает PR,
 запускает `argocd app sync` и проверяет приложение. Argo CD аккаунт
-`github-actions` имеет только `get` и `sync` для `default/myapp`.
+`github-actions` имеет `get` и `sync` для `default/myapp`, а также чтение
+проекта `default`, необходимое командам CLI.
 Его токен и GitHub PAT хранятся в Actions secrets code-репозитория.
 
 После миграции:

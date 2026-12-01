@@ -25,6 +25,7 @@ configs:
     policy.csv: |
       p, github-actions, applications, get, default/myapp, allow
       p, github-actions, applications, sync, default/myapp, allow
+      p, github-actions, projects, get, default, allow
   params:
     # server.insecure — ArgoCD server слушает HTTP (TLS терминирует ingress-nginx).
     server.insecure: true
