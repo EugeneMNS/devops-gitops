@@ -1,3 +1,6 @@
+global:
+  domain: argocd.hw3.novik.tech
+
 # Values для установки ArgoCD:
 #   helm install argocd argo/argo-cd -n argocd --version <X.Y.Z> -f argocd-values.yaml
 #
